@@ -2,16 +2,21 @@ from rest_framework import serializers
 from .models import Book, Author
 
 
-
 class AuthorSerializer(serializers.ModelSerializer):
     book_count = serializers.SerializerMethodField()
 
-    class Meta :
+    class Meta:
         model = Author
         fields = ('id', 'first_name', 'last_name', 'age', 'book_count')
 
     def get_book_count(self, obj):
         return obj.books.count()
+
+    def validate(self, attrs):
+        if self.instance:
+            if 'age' in attrs:
+                attrs.pop('age')
+        return attrs
 
 
 class BookSerializer(serializers.ModelSerializer):
@@ -25,31 +30,54 @@ class BookSerializer(serializers.ModelSerializer):
 
     genre = serializers.ChoiceField(choices=GENRE_CHOICES)
 
-    author_id = serializers.PrimaryKeyRelatedField(queryset=Author.objects.all(), source='author', write_only=True)
-    author = serializers.SerializerMethodField(read_only=True)
+    author = AuthorSerializer(read_only=True)
+
+    author_id = serializers.PrimaryKeyRelatedField(
+        queryset=Author.objects.all(),
+        source='author',
+        write_only=True
+    )
 
     class Meta:
         model = Book
         fields = ('id', 'title', 'author', 'author_id', 'genre', 'page_count', 'publisher')
 
-    def get_author(self, obj):
-        if obj.author:
-            return f"{obj.author.first_name} {obj.author.last_name}"
-        return "Unknown"
 
     def validate(self, data):
-        publisher_name = data.get('publisher')
+        if not self.instance:
+            publisher_name = data.get('publisher')
+            if publisher_name:
+                books_by_publisher = Book.objects.filter(publisher=publisher_name)
+                if books_by_publisher.count() >= 5:
+                    raise serializers.ValidationError("This publisher has reached the maximum limit of 5 books.")
+        return data
 
-        if not publisher_name and self.instance:
-            publisher_name = self.instance.publisher
+class BookUpdateSerializer(serializers.ModelSerializer):
+    GENRE_CHOICES = [
+        ('Romance', 'Romance'),
+        ('Sci-Fi', 'Sci-Fi'),
+        ('History', 'History'),
+        ('Mystery', 'Mystery'),
+        ('Fantasy', 'Fantasy'),
+    ]
+    genre = serializers.ChoiceField(choices=GENRE_CHOICES)
 
+    author_id = serializers.PrimaryKeyRelatedField(
+        queryset=Author.objects.all(),
+        source='author',
+        write_only=True
+    )
 
-        books_by_publisher = Book.objects.filter(publisher=publisher_name)
+    class Meta:
+        model = Book
+        fields = ('id', 'title', 'author_id', 'genre', 'page_count', 'publisher')
+        read_only_fields = ('title',)
 
+    def validate(self, data):
+        instance = self.instance
+        publisher_name = data.get('publisher', instance.publisher)
 
-        if self.instance:
-            books_by_publisher = books_by_publisher.exclude(id=self.instance.id)
-
+        books_by_publisher = Book.objects.filter(publisher=publisher_name).exclude(id=instance.id)
 
         if books_by_publisher.count() >= 5:
             raise serializers.ValidationError("This publisher has reached the maximum limit of 5 books.")

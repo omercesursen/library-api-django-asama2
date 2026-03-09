@@ -1,3 +1,4 @@
+import os
 """
 Django settings for library_api project.
 
@@ -77,8 +78,12 @@ WSGI_APPLICATION = 'library_api.wsgi.application'
 
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': os.environ.get('DB_NAME', 'library_db'),
+        'USER': os.environ.get('DB_USER', 'library_user'),
+        'PASSWORD': os.environ.get('DB_PASSWORD', 'library_password'),
+        'HOST': os.environ.get('DB_HOST', 'db'), # docker-compose'daki servis adı
+        'PORT': os.environ.get('DB_PORT', '5432'),
     }
 }
 
